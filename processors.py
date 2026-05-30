@@ -13,6 +13,7 @@ from helpers import (
     build_remark,
     build_labels,
     generate_date_string,
+    generate_date_label,
     sanitize_csv_value,
     ensure_output_folder
 )
@@ -44,7 +45,9 @@ class CSVProcessor:
         email_account,
         tags,
         categories,
-        customer_service
+        customer_service,
+        row_number_email,
+        row_number_whatsapp
     ):
 
         self.input_file = input_file
@@ -62,6 +65,9 @@ class CSVProcessor:
         self.categories = categories
         self.customer_service = customer_service
 
+        self.row_number_email = row_number_email
+        self.row_number_whatsapp = row_number_whatsapp
+
         self.df = None
 
         self.whatsapp_rows = []
@@ -73,6 +79,7 @@ class CSVProcessor:
         self.whatsapp_api_seen = set()
         self.email_seen = set()
         self.telegram_seen = set()
+
 
     def load_excel(self):
 
@@ -171,6 +178,31 @@ class CSVProcessor:
 
         return normalized_unique
 
+    def get_best_phone_for_email(self, row):
+        """
+        Priority:
+        1. First valid phone number.
+        2. If none are valid, first available phone number.
+        3. Otherwise empty string.
+        """
+
+        phones = self.collect_phones(row)
+        for phone in phones:
+            if is_valid_number(phone, self.digit_number, self.number_format, self.country_code):
+                    if len(str(phone).replace("+", "")) < self.digit_number and not str(phone).replace("+", "").startswith(self.country_code):
+                        phone = str(phone).replace("+", "")
+                        phone = '+' + self.country_code + phone
+                    return phone
+
+        if phones:
+            phone = phones[0]
+            if len(str(phone).replace("+", "")) < self.digit_number and not str(phone).replace("+", "").startswith(self.country_code):
+                    phone = str(phone).replace("+", "")
+                    phone = '+' + self.country_code + phone
+            return phone
+
+        return ""
+
     def collect_emails(self, row):
 
         emails = []
@@ -239,6 +271,8 @@ class CSVProcessor:
         for index, row in self.df.iterrows():
 
             category_name = safe_string(row.get('categoryName'))
+            countryCode = safe_string(row.get('countryCode'))
+            date_label = generate_date_label()
 
             if not self.category_allowed(category_name):
                 continue
@@ -253,7 +287,7 @@ class CSVProcessor:
             if emails:
                 first_email = sanitize_csv_value(emails[0])
 
-            labels = build_labels(self.tags, category_name)
+            labels = build_labels(self.tags, category_name, countryCode, date_label)
             labels = sanitize_csv_value(labels)
 
             remark = build_remark(
@@ -269,7 +303,7 @@ class CSVProcessor:
             )
 
             api_name = sanitize_csv_value(
-                f"{title} - {category_name} - {random_two_digits()}"
+                f"{title} : {category_name}"
             )
 
             # ======================================
@@ -287,9 +321,16 @@ class CSVProcessor:
                     self.country_code
                 ):
                     continue
-                if len(phone) < self.digit_number:
-                    phone = phone.replace("+", "")
+                if len(str(phone).replace("+", "")) < self.digit_number and not str(phone).replace("+", "").startswith(self.country_code):
+                    phone = str(phone).replace("+", "")
                     phone = '+' + self.country_code + phone
+                if not is_valid_number(
+                    phone,
+                    self.digit_number,
+                    self.number_format,
+                    self.country_code
+                ):
+                    continue
                 # =========================
                 # WHATSAPP CSV
                 # =========================
@@ -303,7 +344,7 @@ class CSVProcessor:
                         'phone': phone,
                         'whatsapp_account': self.whatsapp_account,
                         'email': first_email,
-                        'labels': labels,
+                        'labels': labels+"{{whatsapp}}",
                         'remark': remark,
                         'Customer_service_officer': self.customer_service
                     })
@@ -317,15 +358,16 @@ class CSVProcessor:
                     self.whatsapp_api_seen.add(phone)
 
                     self.whatsapp_api_rows.append({
-                        'name': api_name,
+                        'name': f"{self.row_number_whatsapp} - "+api_name,
                         'remark_name': remark_name,
                         'phone': phone,
                         'whatsapp_account': self.whatsapp_api_account,
                         'email': first_email,
-                        'labels': labels,
+                        'labels': labels+"{{whatsapp_api}}",
                         'remark': remark,
                         'Customer_service_officer': self.customer_service
                     })
+                    self.row_number_whatsapp += 1
 
             # ======================================
             # TELEGRAM OUTPUT
@@ -347,7 +389,7 @@ class CSVProcessor:
                     'telegram_username': username,
                     'telegram_account': self.telegram_account,
                     'email': first_email,
-                    'labels': labels,
+                    'labels': labels+"{{telegram}}",
                     'remark': remark,
                     'customer_service_officer': self.customer_service
                 })
@@ -364,24 +406,19 @@ class CSVProcessor:
                     continue
 
                 self.email_seen.add(email_key)
-
                 self.email_rows.append({
                     'email': sanitize_csv_value(email),
-                    'name': api_name,
+                    'name': f"{self.row_number_email} - "+api_name,
                     'remark_name': remark_name,
                     'phone': sanitize_csv_value(
-                        normalize_phone(
-                            row.get('phoneUnformatted')
-                        )
-                    ),
-                    'country': sanitize_csv_value(
-                        row.get('countryCode')
-                    ),
-                    'labels': labels,
+                        self.get_best_phone_for_email(row)),
+                    'country': countryCode,
+                    'labels': labels+"{{email}}",
                     'remark': remark,
                     'email_account': self.email_account,
                     'Customer_service_officer': self.customer_service
                 })
+                self.row_number_email += 1
 
         self.export_csvs()
 
@@ -408,7 +445,7 @@ class CSVProcessor:
 
         email_file = os.path.join(
             self.output_folder,
-            f"email_API_{tags_string}_{date_str}.csv"
+            f"email_{tags_string}_{date_str}.csv"
         )
 
         pd.DataFrame(self.whatsapp_rows).to_csv(
@@ -435,6 +472,39 @@ class CSVProcessor:
             encoding='utf-8-sig'
         )
 
+        whatsapp_xlsx = whatsapp_file.replace(".csv", ".xlsx")
+        telegram_xlsx = telegram_file.replace(".csv", ".xlsx")
+        whatsapp_api_xlsx = whatsapp_api_file.replace(".csv", ".xlsx")
+        email_xlsx = email_file.replace(".csv", ".xlsx")
+
+        with pd.ExcelWriter(whatsapp_xlsx, engine="openpyxl") as writer:
+            pd.DataFrame(self.whatsapp_rows).to_excel(
+                writer,
+                sheet_name="Sheet1",
+                index=False
+            )
+
+        with pd.ExcelWriter(telegram_xlsx, engine="openpyxl") as writer:
+            pd.DataFrame(self.telegram_rows).to_excel(
+                writer,
+                sheet_name="Sheet1",
+                index=False
+            )
+
+        with pd.ExcelWriter(whatsapp_api_xlsx, engine="openpyxl") as writer:
+            pd.DataFrame(self.whatsapp_api_rows).to_excel(
+                writer,
+                sheet_name="Sheet1",
+                index=False
+            )
+
+        with pd.ExcelWriter(email_xlsx, engine="openpyxl") as writer:
+            pd.DataFrame(self.email_rows).to_excel(
+                writer,
+                sheet_name="Sheet1",
+                index=False
+            )
+
         print("\n============================")
         print("EXPORT COMPLETED")
         print("============================")
@@ -446,6 +516,10 @@ class CSVProcessor:
 
         print("\nFiles generated:")
         print(whatsapp_file)
+        print(whatsapp_xlsx)
         print(telegram_file)
+        print(telegram_xlsx)
         print(whatsapp_api_file)
+        print(whatsapp_api_xlsx)
         print(email_file)
+        print(email_xlsx)

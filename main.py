@@ -10,7 +10,9 @@ from config import (
     EMAIL_ACCOUNT,
     TAGS,
     CATEGORIES,
-    CUSTOMER_SERVICE
+    CUSTOMER_SERVICE,
+    ROW_NUMBER_EMAIL,
+    ROW_NUMBER_WHATSAPP
 )
 
 from processors import CSVProcessor
@@ -30,7 +32,9 @@ if __name__ == '__main__':
         email_account=EMAIL_ACCOUNT,
         tags=TAGS,
         categories=CATEGORIES,
-        customer_service=CUSTOMER_SERVICE
+        customer_service=CUSTOMER_SERVICE,
+        row_number_email=ROW_NUMBER_EMAIL,
+        row_number_whatsapp=ROW_NUMBER_WHATSAPP
     )
 
     processor.process()

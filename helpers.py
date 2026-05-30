@@ -30,11 +30,11 @@ def build_remark(images_count, reviews_count, domain):
     images = safe_string(images_count)
     reviews = safe_string(reviews_count)
     domain = safe_string(domain)
-    return f"images: {images} reviews: {reviews} - domain: {domain}"
+    return f"images: {int(images)} reviews: {int(float(reviews)) if reviews.strip() else 0} - {domain}"
 
 
 
-def build_labels(tags, category_name):
+def build_labels(tags, category_name, countryCode, date_label):
     label_items = []
 
     for tag in tags:
@@ -47,6 +47,12 @@ def build_labels(tags, category_name):
     if category_name:
         label_items.append(f"{{{{{category_name}}}}}")
 
+    if countryCode:
+        label_items.append(f"{{{{{countryCode}}}}}")
+
+    if date_label:
+        label_items.append(f"{{{{{date_label}}}}}")
+
     return "".join(label_items)
 
 
@@ -54,6 +60,8 @@ def build_labels(tags, category_name):
 def generate_date_string():
     return datetime.now().strftime("%Y-%m-%d")
 
+def generate_date_label():
+    return datetime.now().strftime("%Y/%V")
 
 
 def sanitize_csv_value(value):

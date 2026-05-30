@@ -46,10 +46,12 @@ def is_valid_number(phone: str, digit_number: int, number_format: list, country_
 
     digits = normalized.replace("+", "")
 
-    if len(digits) != digit_number:
+    if len(digits) < digit_number and not digits.startswith(country_code):
         digits = country_code + digits
-        if len(digits) != digit_number:
+        if len(digits) < digit_number:
             return False
+    elif len(digits) < digit_number and digits.startswith(country_code):
+        return False
 
     for prefix in number_format:
         if digits.startswith(prefix):

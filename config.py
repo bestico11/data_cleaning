@@ -22,14 +22,16 @@ NUMBER_FORMAT = [
 WHATSAPP_ACCOUNT = "+34999999999"
 TELEGRAM_ACCOUNT = "+34988888888"
 WHATSAPP_API_ACCOUNT = "+34977777777"
-EMAIL_ACCOUNT = "your_email@company.com"
+EMAIL_ACCOUNT = "Lily@motstone.com"
+
+ROW_NUMBER_EMAIL = 1
+ROW_NUMBER_WHATSAPP = 1
 
 # =========================
 # FILTERS
 # =========================
 
 TAGS = [
-    "initial",
     "stone",
     "spain"
 ]
